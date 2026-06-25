@@ -216,43 +216,63 @@ function cargarTodo() {
     document.getElementById('list-' + cats[i]).innerHTML = '';
   }
 
-  fetch(API_URL)
-    .then(function(r) { return r.json(); })
-    .then(function(d) {
-      datos = d;
-      for (var i = 0; i < cats.length; i++) {
-        document.getElementById('spinner-' + cats[i]).className = 'spinner';
-      }
-      dibujarTodo();
-      msg('Datos sincronizados', 'ok');
-    })
-    .catch(function(err) {
-      for (var i = 0; i < cats.length; i++) {
-        document.getElementById('spinner-' + cats[i]).className = 'spinner';
-      }
-      msg('Error al cargar: ' + err, 'err');
-    });
+  var script = document.createElement('script');
+  var cbName = '_cb_' + Date.now();
+  var url = API_URL + (API_URL.indexOf('?') >= 0 ? '&' : '?') + 'callback=' + cbName;
+
+  window[cbName] = function(d) {
+    datos = d;
+    for (var i = 0; i < cats.length; i++) {
+      document.getElementById('spinner-' + cats[i]).className = 'spinner';
+    }
+    dibujarTodo();
+    msg('Datos sincronizados', 'ok');
+    document.head.removeChild(script);
+    delete window[cbName];
+  };
+
+  script.onerror = function() {
+    for (var i = 0; i < cats.length; i++) {
+      document.getElementById('spinner-' + cats[i]).className = 'spinner';
+    }
+    msg('Error al cargar - verificar URL', 'err');
+    document.head.removeChild(script);
+    delete window[cbName];
+  };
+
+  script.src = url;
+  document.head.appendChild(script);
 }
 
-function enviarPost(body, callback) {
-  fetch(API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain' },
-    body: JSON.stringify(body)
-  })
-  .then(function(r) { return r.json(); })
-  .then(function(d) {
-    if (d.ok) {
+function enviarPost(body, cb) {
+  var params = [];
+  for (var k in body) {
+    if (body.hasOwnProperty(k)) {
+      params.push(encodeURIComponent(k) + '=' + encodeURIComponent(body[k]));
+    }
+  }
+  var cbName = '_post_' + Date.now();
+  params.push('callback=' + cbName);
+
+  var script = document.createElement('script');
+  window[cbName] = function(d) {
+    if (d && d.ok) {
       msg('Guardado', 'ok');
-      if (callback) callback(d);
+      if (cb) cb(d);
       cargarTodo();
     } else {
-      msg('Error: ' + (d.error || 'desconocido'), 'err');
+      msg('Error: ' + (d && d.error ? d.error : 'desconocido'), 'err');
     }
-  })
-  .catch(function(err) {
-    msg('Error de red: ' + err, 'err');
-  });
+    document.head.removeChild(script);
+    delete window[cbName];
+  };
+  script.onerror = function() {
+    msg('Error de red', 'err');
+    document.head.removeChild(script);
+    delete window[cbName];
+  };
+  script.src = API_URL + '?' + params.join('&');
+  document.head.appendChild(script);
 }
 
 function agregar(cat) {
